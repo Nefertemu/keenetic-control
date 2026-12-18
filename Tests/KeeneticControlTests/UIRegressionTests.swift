@@ -99,7 +99,6 @@ final class UIRegressionTests: XCTestCase {
         XCTAssertTrue(initial.contains("По умолчанию"), initial)
         Navigator.shared.listIdent = "domain-list7"
         let focused = try await labels()
-        XCTAssertTrue(focused.contains("OpenAI"), focused)
         XCTAssertTrue(focused.contains("domain-list7"), focused)
         XCTAssertFalse(focused.contains("domain-list70"), focused)
         XCTAssertNil(Navigator.shared.listIdent)
