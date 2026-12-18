@@ -92,7 +92,7 @@ open "dist/Keenetic Control.app"
 * имена интерфейсов везде показываются вместе с примечаниями из
   конфигурации роутера — «Wireguard0 · Dataforest»;
 * тринадцать готовых источников по разделам: общие списки блокировок
-  (hoaxisr, ITDog inside, «Россия — сводный список»), соцсети и мессенджеры
+  (Hoaxizer unavailable in Russia, IT dog Russia Inside, Haritos Russia All), соцсети и мессенджеры
   (Telegram, Meta, Twitter/X, Discord), видео и стриминг (KinoPub, YouTube,
   Twitch), ИИ-сервисы (Claude, OpenAI), игры (Nintendo);
 * домены и подсети (IPv4 + IPv6) кладутся в одну `object-group fqdn`;

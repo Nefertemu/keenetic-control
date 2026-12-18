@@ -87,40 +87,42 @@ enum SourceCatalog {
     static let all: [SourceSpec] = [
         SourceSpec(
             key: "hoaxisr",
-            title: "Недоступные из России",
+            title: "Hoaxizer unavailable in Russia",
             subtitle: "hoaxisr/rulesets · unavailable-in-russia",
-            descriptionPrefix: "Hoaxisr RU Block",
+            descriptionPrefix: "Hoaxizer unavailable in Russia",
             icon: "globe.badge.chevron.backward",
             urls: [
                 "https://raw.githubusercontent.com/hoaxisr/rulesets/master/raw/unavailable-in-russia.txt",
                 "https://github.com/hoaxisr/rulesets/raw/refs/heads/master/raw/unavailable-in-russia.txt",
             ],
             cacheName: "hoaxisr-unavailable-in-russia.txt",
-            category: .blocklists),
+            category: .blocklists,
+            legacyDescriptionPrefixes: ["Hoaxisr RU Block"]),
 
         SourceSpec(
             key: "itdog_inside",
-            title: "Заблокированные внутри России",
+            title: "IT dog Russia Inside",
             subtitle: "itdoginfo/allow-domains · Russia/inside-raw",
-            descriptionPrefix: "ITDog RU Inside",
+            descriptionPrefix: "IT dog Russia Inside",
             icon: "lock.shield",
             urls: [
                 "\(itdog)/Russia/inside-raw.lst",
                 "https://github.com/itdoginfo/allow-domains/raw/refs/heads/main/Russia/inside-raw.lst",
             ],
             cacheName: "itdog-russia-inside-raw.lst",
-            category: .blocklists),
+            category: .blocklists,
+            legacyDescriptionPrefixes: ["ITDog RU Inside"]),
 
         SourceSpec(
             key: "haritos90_russia_all",
-            title: "Россия — сводный список",
+            title: "Haritos Russia All",
             subtitle: "haritos90/allow-domains · russia-all",
-            descriptionPrefix: "Russia All",
+            descriptionPrefix: "Haritos Russia All",
             icon: "globe",
             urls: ["\(haritos90)/Russia/russia-all.lst"],
             cacheName: "haritos90-russia-all.lst",
             category: .blocklists,
-            legacyDescriptionPrefixes: ["haritos90 russia all"]),
+            legacyDescriptionPrefixes: ["haritos90 russia all", "Russia All"]),
 
         SourceSpec(
             key: "kinopub",

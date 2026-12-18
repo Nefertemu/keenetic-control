@@ -74,6 +74,24 @@ final class SourceOwnershipTests: XCTestCase {
         }
     }
 
+    func testRussiaBlocklistsShowTheirSourceAndRecognizeOldDescriptions() throws {
+        let cases = [
+            ("hoaxisr", ["hoaxisr ru block"], "Hoaxizer unavailable in Russia"),
+            ("itdog_inside", ["itdog ru inside"], "IT dog Russia Inside"),
+            ("haritos90_russia_all", ["haritos90 russia all", "Russia All"], "Haritos Russia All")
+        ]
+        for (key, oldNames, title) in cases {
+            let spec = try XCTUnwrap(SourceCatalog.spec(for: key))
+            XCTAssertEqual(spec.title, title)
+            XCTAssertEqual(Planner.canonicalDescription(spec: spec, number: 2, totalParts: 3), "\(title) 2")
+            for oldName in oldNames {
+                let part = FqdnGroup(ident: "part", descriptionText: "\(oldName) 2")
+                XCTAssertEqual(Planner.sourceGroupNumber(description: part.descriptionText, spec: spec), 2)
+                XCTAssertEqual(Planner.displayName(for: part), "\(title) 2")
+            }
+        }
+    }
+
     func testImportRenamesLegacyOpenAIListOnlyWhenRoutesUseItsID() throws {
         let spec = try XCTUnwrap(SourceCatalog.spec(for: "openai"))
         let data = SourceData(
