@@ -42,6 +42,25 @@ enum RouteExplanationFixtures {
 }
 
 final class RouteExplanationTests: XCTestCase {
+    func testNabuCasaListMatchesRemoteAccessAndCloudServices() throws {
+        let spec = try XCTUnwrap(SourceCatalog.spec(for: "nabu_casa"))
+        let list = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("DomainLists/nabu-casa.lst")
+        let parsed = Domains.parseList(try String(contentsOf: list, encoding: .utf8))
+        XCTAssertTrue(parsed.skipped.isEmpty)
+        XCTAssertGreaterThanOrEqual(parsed.domains.count, spec.minDomains)
+
+        let group = FqdnGroup(ident: "domain-list0", descriptionText: spec.descriptionPrefix,
+                              includes: Set(parsed.domains), routeLines: ["dns-proxy route object-group domain-list0 Wireguard0"])
+        let state = RouterState(configText: "", groups: [group.ident: group])
+        for host in ["demo.ui.nabu.casa", "api.nabucasa.com", "cloud.nabucasa.com", "account.nabucasa.com",
+                     "cognito-idp.us-east-1.amazonaws.com", "acme-v02.api.letsencrypt.org"] {
+            let report = try RouteExplanation.explain(host, state: state)
+            XCTAssertEqual(report.groups.first?.steps.first?.interface, "Wireguard0", host)
+        }
+        XCTAssertTrue(try RouteExplanation.explain("example.amazonaws.com", state: state).groups.isEmpty)
+    }
+
     func testNormalizesDomainURLIDNAndIPv6WithoutNetwork() throws {
         XCTAssertEqual(try RouteExplanationQuery.parse(" HTTPS://API.Example.ORG:443/path?q=x#part ").value, "api.example.org")
         XCTAssertEqual(try RouteExplanationQuery.parse("ПРИМЕР.РФ.").value, "xn--e1afmkfd.xn--p1ai")

@@ -1,0 +1,12 @@
+# Удалённый доступ и региональные серверы Nabu Casa
+# https://support.nabucasa.com/hc/en-us/articles/26497540527517
+nabu.casa
+
+# Кабинет, облачный API и реле Home Assistant Link
+# https://api.nabucasa.com/.well-known/service-discovery
+nabucasa.com
+
+# Вход в облако и выдача сертификата удалённого доступа
+# https://github.com/NabuCasa/hass-nabucasa/blob/main/hass_nabucasa/const.py
+cognito-idp.us-east-1.amazonaws.com
+acme-v02.api.letsencrypt.org

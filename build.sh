@@ -12,7 +12,7 @@ SIGN_ROOT="$(mktemp -d /tmp/keenetic-control-sign.XXXXXX)"
 BUNDLE="$SIGN_ROOT/$APP_NAME.app"
 trap 'rm -rf "$SIGN_ROOT"' EXIT
 BINARY="KeeneticControl"
-VERSION="1.4.1"
+VERSION="1.4.2"
 
 # Макросы SwiftUI живут в Xcode, а не в Command Line Tools.
 if [ -d "/Applications/Xcode.app/Contents/Developer" ] && \

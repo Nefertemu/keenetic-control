@@ -91,10 +91,11 @@ open "dist/Keenetic Control.app"
 
 * имена интерфейсов везде показываются вместе с примечаниями из
   конфигурации роутера — «Wireguard0 · Dataforest»;
-* тринадцать готовых источников по разделам: общие списки блокировок
-  (Hoaxizer unavailable in Russia, IT dog Russia Inside, Haritos Russia All), соцсети и мессенджеры
-  (Telegram, Meta, Twitter/X, Discord), видео и стриминг (KinoPub, YouTube,
-  Twitch), ИИ-сервисы (Claude, OpenAI), игры (Nintendo);
+* четырнадцать готовых источников по разделам: общие списки блокировок
+  (Hoaxizer unavailable in Russia, IT dog Russia Inside, Haritos Russia All),
+  соцсети и мессенджеры (Telegram, Meta, Twitter/X, Discord), видео и стриминг
+  (KinoPub, YouTube, Twitch), ИИ-сервисы (Claude, OpenAI), игры (Nintendo)
+  и умный дом ([Nabu Casa](DomainLists/nabu-casa.lst) для Home Assistant Cloud);
 * домены и подсети (IPv4 + IPv6) кладутся в одну `object-group fqdn`;
 * автоматическая нарезка по частям, нумерация и приведение имён к канону;
 * удаление доменов, пропавших из источника;

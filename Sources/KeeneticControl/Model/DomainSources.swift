@@ -3,7 +3,7 @@ import Foundation
 /// Раздел каталога. Источников стало больше десятка, и сплошная сетка
 /// перестала читаться: общий список блокировок стоял рядом с Nintendo.
 enum SourceCategory: Int, CaseIterable, Sendable {
-    case blocklists, social, video, ai, games, custom
+    case blocklists, social, video, ai, games, smartHome, custom
 
     var title: String {
         switch self {
@@ -12,6 +12,7 @@ enum SourceCategory: Int, CaseIterable, Sendable {
         case .video:      return "Видео и стриминг"
         case .ai:         return "ИИ-сервисы"
         case .games:      return "Игры"
+        case .smartHome:  return "Умный дом"
         case .custom:     return "Свои источники"
         }
     }
@@ -253,6 +254,17 @@ enum SourceCatalog {
             cacheName: "hoaxisr-nintendo.txt",
             minDomains: 3,
             category: .games),
+
+        SourceSpec(
+            key: "nabu_casa",
+            title: "Nabu Casa",
+            subtitle: "Home Assistant Cloud · удалённый доступ",
+            descriptionPrefix: "Nabu Casa",
+            icon: "house.fill",
+            urls: ["https://raw.githubusercontent.com/Nefertemu/keenetic-control/main/DomainLists/nabu-casa.lst"],
+            cacheName: "nabu-casa.lst",
+            minDomains: 4,
+            category: .smartHome),
     ]
 
     static func spec(for key: String) -> SourceSpec? { all.first { $0.key == key } }
