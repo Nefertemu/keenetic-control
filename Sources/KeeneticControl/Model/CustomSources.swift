@@ -85,8 +85,8 @@ struct CustomSource: Codable, Identifiable, Hashable {
     /// вторая часть «Example». Проверяем также будущие части, даже если
     /// конфликтующего списка ещё нет на роутере.
     private static func prefixesOverlap(_ lhs: SourceSpec, _ rhs: SourceSpec) -> Bool {
-        let left = canonicalPrefix(lhs.descriptionPrefix)
-        let right = canonicalPrefix(rhs.descriptionPrefix)
+        let left = lhs.descriptionPrefixes.map(canonicalPrefix)
+        let right = rhs.descriptionPrefixes.map(canonicalPrefix)
         func isNumberedPart(_ description: String, of prefix: String) -> Bool {
             let start = prefix + " "
             guard description.hasPrefix(start) else { return false }
@@ -95,7 +95,9 @@ struct CustomSource: Codable, Identifiable, Hashable {
         }
         // Канонизируем обе стороны: «my-list» и «my list 2» могут пересечься
         // в описании «my-list 2», хотя исходные префиксы написаны по-разному.
-        return left == right || isNumberedPart(left, of: right) || isNumberedPart(right, of: left)
+        return left.contains { a in
+            right.contains { b in a == b || isNumberedPart(a, of: b) || isNumberedPart(b, of: a) }
+        }
     }
 
     static func validate(_ source: CustomSource, existing: [CustomSource]) throws {

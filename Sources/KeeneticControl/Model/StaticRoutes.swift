@@ -405,62 +405,12 @@ enum StaticRouteParser {
         return route
     }
 
-    /// В Windows вместо интерфейса Keenetic нужен IPv4-адрес шлюза.
-    /// Раньше такие строки просто исчезали из выгрузки — без единого слова.
     static func batUnsupported(_ routes: [StaticRoute]) -> [StaticRoute] {
-        routes.filter {
-            $0.disabled || $0.family != .ipv4 || $0.reject || $0.destination.lowercased() == "default"
-                || !IPTools.isIPv4($0.via)
-        }
+        StaticRouteBATExport(routes: routes).entries.filter { $0.command == nil }.map(\.route)
     }
 
-    /// Экспорт в BAT — так же, как это делает windows-версия.
     static func exportBAT(_ routes: [StaticRoute]) -> String {
-        var lines = ["@echo off", "setlocal DisableDelayedExpansion", "chcp 65001 > nul",
-                     "rem Экспорт маршрутов Keenetic — \(Format.humanDate(Date()))", ""]
-
-        let unsupported = Set(batUnsupported(routes).map(\.id))
-        for route in routes {
-            // Непереносимое остаётся в файле комментарием: из выгрузки
-            // ничего не пропадает молча.
-            guard !unsupported.contains(route.id) else {
-                lines.append("rem " + (route.disabled ? "отключён, не переносится в Windows: " : "не переносится в Windows: ")
-                             + batComment(route.rawLine.isEmpty ? route.command : route.rawLine))
-                continue
-            }
-            let destination = route.destination
-
-            let address: String
-            let mask: String
-            if destination.contains("/"), let parsed = IPTools.ipv4CIDRToAddressMask(destination) {
-                address = parsed.address
-                mask = parsed.mask
-            } else {
-                address = destination
-                mask = "255.255.255.255"
-            }
-
-            var line = "route -p add \(address) mask \(mask) \(route.via)"
-            if let metric = route.metric { line += " metric \(metric)" }
-            if !route.comment.isEmpty { lines.append("rem " + batComment(route.comment)) }
-            lines.append(line)
-        }
-
-        lines.append("")
-        lines.append("endlocal")
-        lines.append("pause")
-        return lines.joined(separator: "\r\n")
-    }
-
-    /// REM — отдельная команда cmd.exe; метасимволы даже в комментарии
-    /// способны перенаправить вывод или запустить следующую команду.
-    private static func batComment(_ text: String) -> String {
-        text.map { character -> String in
-            if character.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) { return " " }
-            if character == "%" { return "%%" }
-            if "^&|<>()\"".contains(character) { return "^" + String(character) }
-            return String(character)
-        }.joined()
+        StaticRouteBATExport(routes: routes).text
     }
 
     /// Экспорт в формате команд Keenetic — чтобы залить на другой роутер.

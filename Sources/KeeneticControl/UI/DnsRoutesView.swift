@@ -20,6 +20,7 @@ struct DnsRoutesView: View {
     @State private var selection: Set<String> = []
     @State private var filter: Filter = .all
     @State private var query = ""
+    @State private var focusedListID: String?
     @State private var interfaces = FailoverInterfaceDraft()
     @State private var useAuto = Store.shared.settings.defaultAuto
     @State private var useReject = Store.shared.settings.defaultReject
@@ -52,9 +53,11 @@ struct DnsRoutesView: View {
                     ? !group.routeLines.isEmpty
                     : group.isRouted(to: interfaces.selected)
             }
-            let matchesQuery = query.isEmpty
+            let matchesQuery = focusedListID.map { $0 == group.ident } ?? (
+                query.isEmpty
                 || group.ident.localizedCaseInsensitiveContains(query)
                 || group.descriptionText.localizedCaseInsensitiveContains(query)
+                || Planner.displayName(for: group).localizedCaseInsensitiveContains(query))
             return matchesFilter && matchesQuery
         }
     }
@@ -86,19 +89,18 @@ struct DnsRoutesView: View {
         }
         .onAppear {
             pickDefaultInterface()
-            // Пришли сюда из палитры команд — сразу показываем нужный список.
-            if let wanted = Navigator.shared.takeListQuery() { query = wanted }
+            openPendingList()
         }
         .onChange(of: session.state?.readAt) { _, _ in pickDefaultInterface() }
-        .onReceive(Navigator.shared.$listQuery) { wanted in
-            guard let wanted else { return }
-            Navigator.shared.listQuery = nil
-            filter = .all
-            query = wanted
+        .onReceive(Navigator.shared.$listIdent) { ident in
+            guard ident != nil else { return }
+            // @Published посылает значение до записи свойства.
+            Task { @MainActor in openPendingList() }
         }
         .onChange(of: RouterPresentationContext(session.router)) { _, _ in
             selection.removeAll()
             query = ""
+            focusedListID = nil
             interfaces = FailoverInterfaceDraft()
             savingProfile = false
             confirmDelete = false
@@ -562,7 +564,10 @@ struct DnsRoutesView: View {
     }
 
     private var searchField: some View {
-        TextField("Поиск по имени списка", text: $query)
+        TextField("Поиск по имени списка", text: Binding(get: { query }, set: {
+            query = $0
+            focusedListID = nil
+        }))
             .textFieldStyle(.roundedBorder)
             .frame(minWidth: 170, idealWidth: 260, maxWidth: 320)
     }
@@ -605,7 +610,7 @@ struct DnsRoutesView: View {
                 .foregroundStyle(isSelected ? Palette.accent : Color.secondary.opacity(0.45))
                 .frame(width: 18)
 
-            Text(group.descriptionText.isEmpty ? "—" : group.descriptionText)
+            Text(group.descriptionText.isEmpty ? "—" : Planner.displayName(for: group))
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
                 .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
@@ -652,6 +657,13 @@ struct DnsRoutesView: View {
     }
 
     // MARK: - Действия
+
+    private func openPendingList() {
+        guard let ident = Navigator.shared.takeListIdent() else { return }
+        filter = .all
+        query = ident
+        focusedListID = ident
+    }
 
     private func pickDefaultInterface() {
         let candidates = session.state?.candidates ?? []

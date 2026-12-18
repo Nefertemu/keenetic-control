@@ -406,7 +406,7 @@ struct OverviewView: View {
 
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Text(group.descriptionText.isEmpty ? group.ident : group.descriptionText)
+                Text(Planner.displayName(for: group))
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
                 Spacer(minLength: 6)

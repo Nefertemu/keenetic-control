@@ -10,8 +10,8 @@ import SwiftUI
 final class Navigator: ObservableObject {
     static let shared = Navigator()
 
-    /// Фильтр, который подхватит экран маршрутов при открытии.
-    @Published var listQuery: String?
+    /// Идентификатор списка, который откроет экран маршрутов.
+    @Published var listIdent: String?
     /// Интерфейс, который выберет экран WireGuard.
     @Published var interfaceIdent: String?
     /// Палитру открывает пункт меню — оттуда до состояния окна не дотянуться.
@@ -25,9 +25,10 @@ final class Navigator: ObservableObject {
 
     /// Забрать значение и сразу очистить: переход одноразовый, иначе он
     /// повторялся бы при каждом возврате на экран.
-    func takeListQuery() -> String? {
-        defer { listQuery = nil }
-        return listQuery
+    func takeListIdent() -> String? {
+        guard let ident = listIdent else { return nil }
+        listIdent = nil
+        return ident
     }
 
     func takeInterface() -> String? {

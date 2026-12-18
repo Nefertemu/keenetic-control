@@ -15,6 +15,7 @@ struct StaticRoutesView: View {
     @State private var importPreview: [StaticRoute] = []
     @State private var importSkipped: [String] = []
     @State private var showImport = false
+    @State private var batExport: StaticRouteBATRequest?
 
     private var routes: [StaticRoute] {
         let all = session.state?.staticRoutes ?? []
@@ -42,6 +43,7 @@ struct StaticRoutesView: View {
             query = ""
             showAdd = false
             showImport = false
+            batExport = nil
             plan = nil
             outcome = nil
         }
@@ -69,6 +71,14 @@ struct StaticRoutesView: View {
                 built.notes = ["Маршруты добавляются как есть. Существующие такие же строки роутер просто перезапишет."]
                 plan = built.forRouter(session.router)
             } onCancel: { showImport = false }
+        }
+        .sheet(item: $batExport) { request in
+            StaticRouteBATSheet(request: request) { export in
+                let type = UTType(filenameExtension: "bat") ?? .plainText
+                if try saveExport(export.text, extension: "bat", type: type, count: request.routeCount) {
+                    batExport = nil
+                }
+            } onCancel: { batExport = nil }
         }
         .sheet(item: Binding(get: { plan.map(PlanBox.init) }, set: { plan = $0?.plan })) { box in
             PlanSheet(plan: box.plan, state: session.state) { dryRun in
@@ -180,8 +190,8 @@ struct StaticRoutesView: View {
                 .disabled(session.state == nil || session.progress != nil)
 
             Menu(selectedRoutes.isEmpty ? "Экспорт" : "Экспорт выбранных") {
-                Button("В BAT для Windows…") { export(bat: true) }
-                Button("В команды Keenetic…") { export(bat: false) }
+                Button("В BAT для Windows…") { prepareBATExport() }
+                Button("В команды Keenetic…") { exportCLI() }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -356,40 +366,37 @@ struct StaticRoutesView: View {
         showImport = true
     }
 
-    private func export(bat: Bool) {
-        // Если что-то выделено — выгружаем выделенное, иначе всё.
-        let chosen = selectedRoutes
-        let all = chosen.isEmpty ? (session.state?.staticRoutes ?? []) : chosen
-        guard !all.isEmpty else { return }
+    private var routesForExport: [StaticRoute] {
+        let selected = selectedRoutes
+        return selected.isEmpty ? (session.state?.staticRoutes ?? []) : selected
+    }
 
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = bat
-            ? "keenetic-routes_\(Format.stamp()).bat"
-            : "keenetic-routes_\(Format.stamp()).txt"
-        panel.allowedContentTypes = [.plainText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+    private func prepareBATExport() {
+        let routes = routesForExport
+        guard let state = session.state, !routes.isEmpty else { return }
+        batExport = StaticRouteBATRequest(routes: routes, interfaceLabel: state.label)
+    }
 
-        let text = bat ? StaticRouteParser.exportBAT(all) : StaticRouteParser.exportCLI(all)
+    private func exportCLI() {
+        let routes = routesForExport
+        guard !routes.isEmpty else { return }
         do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            log(.ok, "Экспортировано \(Format.routes(all.count)): \(url.path)")
-
-            // Windows не умеет IPv6, reject и маршрут по умолчанию — говорим
-            // об этом прямо, а не оставляем человека гадать, куда делись строки.
-            let unsupported = bat ? StaticRouteParser.batUnsupported(all) : []
-            if !unsupported.isEmpty {
-                log(.warn, "В BAT не переносятся \(Format.routes(unsupported.count)) — "
-                    + "они записаны комментарием rem.")
-                alert = AlertPayload(
-                    title: "Экспортировано с оговоркой",
-                    message: "\(Format.routes(unsupported.count)) Windows выполнить не сможет: "
-                           + "IPv6, запрещающие (reject) и маршрут по умолчанию. "
-                           + "В файле они остались строками rem — ничего не потерялось.",
-                    isError: false)
-            }
+            _ = try saveExport(StaticRouteParser.exportCLI(routes), extension: "txt", type: .plainText,
+                               count: routes.count)
         } catch {
             alert = AlertPayload(title: "Не удалось сохранить", message: error.localizedDescription)
         }
+    }
+
+    private func saveExport(_ text: String, extension fileExtension: String, type: UTType,
+                            count: Int) throws -> Bool {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "keenetic-routes_\(Format.stamp()).\(fileExtension)"
+        panel.allowedContentTypes = [type]
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        log(.ok, "Экспортировано \(Format.routes(count)): \(url.path)")
+        return true
     }
 
     private func apply(_ plan: Plan, dryRun: Bool) async {

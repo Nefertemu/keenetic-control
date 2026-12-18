@@ -193,9 +193,9 @@ struct RootView: View {
         }
         if let state = session.state {
             for group in state.sortedGroups {
-                let name = group.descriptionText.isEmpty ? group.ident : group.descriptionText
+                let name = Planner.displayName(for: group)
                 result.append(PaletteItem(
-                    id: "list-\(group.ident)", kind: .list(name),
+                    id: "list-\(group.ident)", kind: .list(group.ident),
                     title: name,
                     subtitle: "\(group.ident) · \(Format.domains(group.count))",
                     icon: "list.bullet.rectangle", group: "Списки"))
@@ -218,8 +218,8 @@ struct RootView: View {
             guard let router = store.routers.first(where: { $0.id == id }) else { return }
             store.selectedRouterID = id
             Task { await session.switchTo(router) }
-        case .list(let name):
-            Navigator.shared.listQuery = name
+        case .list(let ident):
+            Navigator.shared.listIdent = ident
             domainsTab = .routes
             section = .domains
         case .interfaceItem(let ident):

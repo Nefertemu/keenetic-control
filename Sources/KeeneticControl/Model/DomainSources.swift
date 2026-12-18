@@ -31,6 +31,8 @@ struct SourceSpec: Identifiable, Hashable, Sendable {
     let subtitle: String
     /// Префикс описания списка на роутере — по нему находим «свои» части.
     let descriptionPrefix: String
+    let legacyDescriptionPrefixes: [String]
+    var descriptionPrefixes: [String] { [descriptionPrefix] + legacyDescriptionPrefixes }
     let icon: String
     /// Зеркала ОДНОГО списка доменов.
     let urls: [String]
@@ -46,12 +48,13 @@ struct SourceSpec: Identifiable, Hashable, Sendable {
     init(key: String, title: String, subtitle: String, descriptionPrefix: String,
          icon: String, urls: [String], cacheName: String,
          subnetURLs: [String] = [], minDomains: Int = 50,
-         category: SourceCategory = .custom) {
+         category: SourceCategory = .custom, legacyDescriptionPrefixes: [String] = []) {
         self.category = category
         self.key = key
         self.title = title
         self.subtitle = subtitle
         self.descriptionPrefix = descriptionPrefix
+        self.legacyDescriptionPrefixes = legacyDescriptionPrefixes
         self.icon = icon
         self.urls = urls
         self.cacheName = cacheName
@@ -79,13 +82,14 @@ struct SourceSpec: Identifiable, Hashable, Sendable {
 
 enum SourceCatalog {
     private static let itdog = "https://raw.githubusercontent.com/itdoginfo/allow-domains/main"
+    private static let haritos90 = "https://raw.githubusercontent.com/haritos90/allow-domains/main"
 
     static let all: [SourceSpec] = [
         SourceSpec(
             key: "hoaxisr",
             title: "Недоступные из России",
             subtitle: "hoaxisr/rulesets · unavailable-in-russia",
-            descriptionPrefix: "hoaxisr ru block",
+            descriptionPrefix: "Hoaxisr RU Block",
             icon: "globe.badge.chevron.backward",
             urls: [
                 "https://raw.githubusercontent.com/hoaxisr/rulesets/master/raw/unavailable-in-russia.txt",
@@ -98,7 +102,7 @@ enum SourceCatalog {
             key: "itdog_inside",
             title: "Заблокированные внутри России",
             subtitle: "itdoginfo/allow-domains · Russia/inside-raw",
-            descriptionPrefix: "itdog ru inside",
+            descriptionPrefix: "ITDog RU Inside",
             icon: "lock.shield",
             urls: [
                 "\(itdog)/Russia/inside-raw.lst",
@@ -108,12 +112,26 @@ enum SourceCatalog {
             category: .blocklists),
 
         SourceSpec(
+            key: "haritos90_russia_all",
+            title: "Россия — сводный список",
+            subtitle: "haritos90/allow-domains · russia-all",
+            descriptionPrefix: "Russia All",
+            icon: "globe",
+            urls: ["\(haritos90)/Russia/russia-all.lst"],
+            cacheName: "haritos90-russia-all.lst",
+            category: .blocklists,
+            legacyDescriptionPrefixes: ["haritos90 russia all"]),
+
+        SourceSpec(
             key: "kinopub",
             title: "KinoPub",
             subtitle: "Ground-Zerro/Geo-Aggregator",
-            descriptionPrefix: "kinopub",
+            descriptionPrefix: "KinoPub",
             icon: "film",
-            urls: ["https://raw.githubusercontent.com/Ground-Zerro/Geo-Aggregator/main/source1/kinopub.txt"],
+            urls: [
+                "https://raw.githubusercontent.com/Ground-Zerro/Geo-Aggregator/main/source/k/kinopub.txt",
+                "https://ground-zerro.github.io/Geo-Aggregator/source/k/kinopub.txt",
+            ],
             cacheName: "kinopub.txt",
             minDomains: 5,
             category: .video),
@@ -122,7 +140,7 @@ enum SourceCatalog {
             key: "telegram",
             title: "Telegram",
             subtitle: "itdoginfo · домены и подсети",
-            descriptionPrefix: "telegram",
+            descriptionPrefix: "Telegram",
             icon: "paperplane.fill",
             urls: ["\(itdog)/Services/telegram.lst"],
             cacheName: "itdog-telegram.lst",
@@ -134,7 +152,7 @@ enum SourceCatalog {
             key: "meta",
             title: "Meta",
             subtitle: "Instagram, Facebook, WhatsApp · домены и подсети",
-            descriptionPrefix: "meta",
+            descriptionPrefix: "Meta",
             icon: "camera.macro",
             urls: ["\(itdog)/Services/meta.lst"],
             cacheName: "itdog-meta.lst",
@@ -146,7 +164,7 @@ enum SourceCatalog {
             key: "twitter",
             title: "Twitter / X",
             subtitle: "itdoginfo · домены и подсети",
-            descriptionPrefix: "twitter",
+            descriptionPrefix: "Twitter",
             icon: "bird",
             urls: ["\(itdog)/Services/twitter.lst"],
             cacheName: "itdog-twitter.lst",
@@ -158,7 +176,7 @@ enum SourceCatalog {
             key: "youtube",
             title: "YouTube",
             subtitle: "itdoginfo · Services/youtube",
-            descriptionPrefix: "youtube",
+            descriptionPrefix: "YouTube",
             icon: "play.rectangle.fill",
             urls: [
                 "\(itdog)/Services/youtube.lst",
@@ -172,9 +190,12 @@ enum SourceCatalog {
             key: "twitch",
             title: "Twitch",
             subtitle: "Ground-Zerro/Geo-Aggregator",
-            descriptionPrefix: "twitch",
+            descriptionPrefix: "Twitch",
             icon: "gamecontroller",
-            urls: ["https://raw.githubusercontent.com/Ground-Zerro/Geo-Aggregator/main/source2/twitch.txt"],
+            urls: [
+                "https://raw.githubusercontent.com/Ground-Zerro/Geo-Aggregator/main/source/t/twitch.txt",
+                "https://ground-zerro.github.io/Geo-Aggregator/source/t/twitch.txt",
+            ],
             cacheName: "twitch.txt",
             minDomains: 5,
             category: .video),
@@ -183,7 +204,7 @@ enum SourceCatalog {
             key: "discord",
             title: "Discord",
             subtitle: "itdoginfo · домены и подсети",
-            descriptionPrefix: "discord",
+            descriptionPrefix: "Discord",
             icon: "bubble.left.and.bubble.right.fill",
             urls: ["\(itdog)/Services/discord.lst"],
             cacheName: "itdog-discord.lst",
@@ -195,7 +216,7 @@ enum SourceCatalog {
             key: "claude",
             title: "Claude",
             subtitle: "hoaxisr/rulesets · Anthropic",
-            descriptionPrefix: "claude",
+            descriptionPrefix: "Claude",
             icon: "sparkles",
             urls: [
                 "https://raw.githubusercontent.com/hoaxisr/rulesets/master/raw/claude.txt",
@@ -206,10 +227,22 @@ enum SourceCatalog {
             category: .ai),
 
         SourceSpec(
+            key: "openai",
+            title: "OpenAI",
+            subtitle: "ChatGPT, API и Sora",
+            descriptionPrefix: "OpenAI",
+            icon: "bubble.left.fill",
+            urls: ["\(haritos90)/Categories/12-openai.lst"],
+            cacheName: "haritos90-openai.lst",
+            minDomains: 3,
+            category: .ai,
+            legacyDescriptionPrefixes: ["haritos90 openai"]),
+
+        SourceSpec(
             key: "nintendo",
             title: "Nintendo",
             subtitle: "hoaxisr/rulesets · eShop и сетевые службы",
-            descriptionPrefix: "nintendo",
+            descriptionPrefix: "Nintendo",
             icon: "gamecontroller.fill",
             urls: [
                 "https://raw.githubusercontent.com/hoaxisr/rulesets/master/raw/nintendo.txt",

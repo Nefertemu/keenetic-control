@@ -56,6 +56,53 @@ final class SourceOwnershipTests: XCTestCase {
         XCTAssertFalse(CustomSource.conflictingSourceTitles(SourceCatalog.all + [candidate.spec]).isEmpty)
     }
 
+    func testBuiltInNamesRecognizeExistingListsAndReserveBothOpenAIPrefixes() throws {
+        let openAI = try XCTUnwrap(SourceCatalog.spec(for: "openai"))
+        let oldPart = FqdnGroup(ident: "domain-list0", descriptionText: "haritos90-openai_2")
+        XCTAssertEqual(openAI.title, "OpenAI")
+        XCTAssertEqual(Planner.sourceGroupNumber(description: oldPart.descriptionText, spec: openAI), 2)
+        XCTAssertEqual(Planner.displayName(for: oldPart), "OpenAI 2")
+        XCTAssertEqual(Planner.canonicalDescription(spec: openAI, number: 2, totalParts: 1), "OpenAI 2")
+        for prefix in ["OpenAI 2", "Haritos90 OpenAI", "haritos90-openai_3"] {
+            XCTAssertThrowsError(try CustomSource.validate(source(prefix), existing: []))
+        }
+        for (key, name) in [("kinopub", "KinoPub"), ("telegram", "Telegram"), ("meta", "Meta")] {
+            let spec = try XCTUnwrap(SourceCatalog.spec(for: key))
+            XCTAssertEqual(spec.title, name)
+            XCTAssertEqual(Planner.canonicalDescription(spec: spec, number: 1, totalParts: 1), name)
+            XCTAssertEqual(Planner.displayName(for: FqdnGroup(ident: "saved", descriptionText: key)), name)
+        }
+    }
+
+    func testImportRenamesLegacyOpenAIListOnlyWhenRoutesUseItsID() throws {
+        let spec = try XCTUnwrap(SourceCatalog.spec(for: "openai"))
+        let data = SourceData(
+            spec: spec, entries: ["openai.com"], fromCache: false, fetchedAt: nil,
+            skipped: [], duplicates: 0, subnetsV4: [], subnetsV6: [])
+        var group = FqdnGroup(ident: "domain-list0", descriptionText: "haritos90-openai",
+                              includes: ["openai.com"])
+        var reserved = Set<String>()
+        group.routeLines = ["dns-proxy route object-group domain-list0 ISP"]
+        let renamed = Planner.planImport(groups: [group.ident: group], data: data, chunkSize: 300,
+                                         removeStale: false, reservedIDs: &reserved)
+        XCTAssertEqual(renamed.commands, ["object-group fqdn domain-list0 description \"OpenAI\""])
+        group.routeLines = ["dns-proxy route object-group haritos90-openai ISP"]
+        let preserved = Planner.planImport(groups: [group.ident: group], data: data, chunkSize: 300,
+                                           removeStale: false, reservedIDs: &reserved)
+        XCTAssertTrue(preserved.commands.isEmpty)
+    }
+
+    func testTransferMatchesLegacyAndCurrentBuiltInNames() {
+        let reference = FqdnGroup(ident: "reference", descriptionText: "haritos90 openai 1",
+                                  includes: ["openai.com", "chatgpt.com"])
+        let current = FqdnGroup(ident: "current", descriptionText: "OpenAI", includes: ["openai.com"])
+        var reserved = Set<String>()
+        let plan = Planner.planSync(reference: [reference.ident: reference], current: [current.ident: current],
+                                    chunkSize: 300, reservedIDs: &reserved)
+        XCTAssertEqual(plan.adds, ["current": ["chatgpt.com"]])
+        XCTAssertTrue(plan.createdGroups.isEmpty)
+    }
+
     func testEditorStillAllowsEditingSameSourceButRejectsRenamingIntoOtherPart() throws {
         var edited = source("my list")
         XCTAssertNoThrow(try CustomSource.validate(edited, existing: [edited]))

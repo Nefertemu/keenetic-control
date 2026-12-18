@@ -175,7 +175,9 @@ final class DomainImprovementsTests: XCTestCase {
         XCTAssertEqual(grouped.flatMap(\.specs).map(\.key).sorted(), all.map(\.key).sorted())
         XCTAssertFalse(grouped.contains { $0.category == .custom }, "встроенный источник остался без раздела")
         XCTAssertEqual(grouped.map(\.category), [.blocklists, .social, .video, .ai, .games])
-        XCTAssertEqual(grouped.first { $0.category == .ai }?.specs.map(\.key), ["claude"])
+        XCTAssertEqual(grouped.first { $0.category == .ai }?.specs.map(\.key), ["claude", "openai"])
+        XCTAssertEqual(grouped.first { $0.category == .blocklists }?.specs.map(\.key),
+                       ["hoaxisr", "itdog_inside", "haritos90_russia_all"])
         XCTAssertEqual(grouped.first { $0.category == .games }?.specs.map(\.key), ["nintendo"])
         // Свой источник попадает в отдельный раздел и идёт последним.
         let own = CustomSource(title: "мой", descriptionPrefix: "мой", urls: ["https://example.org/a.txt"]).spec

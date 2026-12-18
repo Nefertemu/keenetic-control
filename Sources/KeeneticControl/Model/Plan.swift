@@ -302,34 +302,65 @@ enum Planner {
 
     /// «KinoPub» — часть 1, «KinoPub 2» — часть 2. Номер 1 в имени избыточен.
     static func sourceGroupNumber(description: String, spec: SourceSpec) -> Int? {
-        let escaped = NSRegularExpression.escapedPattern(for: spec.descriptionPrefix)
-            .replacingOccurrences(of: "\\ ", with: "[\\s:_-]+")
-            .replacingOccurrences(of: " ", with: "[\\s:_-]+")
-        let text = description.trimmingCharacters(in: .whitespaces)
+        guard let pattern = sourceGroupPattern(spec) else { return nil }
+        return sourceGroupPart(description, pattern: pattern)?.number
+    }
 
-        if let exact = try? NSRegularExpression(pattern: "^\(escaped)$", options: [.caseInsensitive]),
-           exact.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
-            return 1
+    private static func sourceGroupPattern(_ spec: SourceSpec) -> NSRegularExpression? {
+        let prefixes = spec.descriptionPrefixes.map { prefix in
+            prefix.components(separatedBy: " ").map(NSRegularExpression.escapedPattern(for:))
+                .joined(separator: "[\\s:_-]+")
         }
-        guard let numbered = try? NSRegularExpression(
-            pattern: "^\(escaped)[\\s:_-]+(\\d+)$", options: [.caseInsensitive]),
-            let captured = RouterConfigParser.capture(numbered, in: text, group: 1) else { return nil }
-        return Int(captured)
+        return try? NSRegularExpression(
+            pattern: "^(?:\(prefixes.joined(separator: "|")))(?:[\\s:_-]+(\\d+))?$",
+            options: [.caseInsensitive])
+    }
+
+    private static func sourceGroupPart(_ description: String, pattern: NSRegularExpression)
+        -> (number: Int, numbered: Bool)? {
+        let text = description.trimmingCharacters(in: .whitespaces)
+        guard let match = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else {
+            return nil
+        }
+        guard let range = Range(match.range(at: 1), in: text) else { return (1, false) }
+        return Int(text[range]).map { ($0, true) }
+    }
+
+    private static let builtInSourcePatterns: [(spec: SourceSpec, pattern: NSRegularExpression)] =
+        SourceCatalog.all.compactMap { spec in
+            sourceGroupPattern(spec).map { (spec: spec, pattern: $0) }
+        }
+
+    private static func builtInSourcePart(for group: FqdnGroup) -> (spec: SourceSpec, number: Int, numbered: Bool)? {
+        for source in builtInSourcePatterns {
+            if let part = sourceGroupPart(group.descriptionText, pattern: source.pattern) {
+                return (source.spec, part.number, part.numbered)
+            }
+        }
+        return nil
+    }
+
+    static func displayName(for group: FqdnGroup) -> String {
+        if let part = builtInSourcePart(for: group) {
+            return part.numbered ? "\(part.spec.title) \(part.number)" : part.spec.title
+        }
+        return group.descriptionText.isEmpty ? group.ident : group.descriptionText
     }
 
     /// Одна часть — просто имя; несколько — все с номерами, включая первую.
     static func canonicalDescription(spec: SourceSpec, number: Int, totalParts: Int) -> String {
-        totalParts <= 1 ? spec.descriptionPrefix : "\(spec.descriptionPrefix) \(number)"
+        totalParts <= 1 && number == 1 ? spec.descriptionPrefix : "\(spec.descriptionPrefix) \(number)"
     }
 
     static func managedGroups(_ groups: [String: FqdnGroup], spec: SourceSpec) -> [FqdnGroup] {
-        groups.values
-            .filter { sourceGroupNumber(description: $0.descriptionText, spec: spec) != nil }
-            .sorted {
-                let lhs = sourceGroupNumber(description: $0.descriptionText, spec: spec) ?? .max
-                let rhs = sourceGroupNumber(description: $1.descriptionText, spec: spec) ?? .max
-                return lhs == rhs ? $0.ident < $1.ident : lhs < rhs
-            }
+        guard let pattern = sourceGroupPattern(spec) else { return [] }
+        let matches: [(group: FqdnGroup, number: Int)] = groups.values.compactMap { group in
+            guard let part = sourceGroupPart(group.descriptionText, pattern: pattern) else { return nil }
+            return (group, part.number)
+        }
+        return matches.sorted { lhs, rhs in
+            lhs.number == rhs.number ? lhs.group.ident < rhs.group.ident : lhs.number < rhs.number
+        }.map(\.group)
     }
 
     private static func groupsByNumber(_ groups: [FqdnGroup], spec: SourceSpec)
@@ -461,14 +492,20 @@ enum Planner {
         // 3. Приводим имена частей к канону.
         let totalParts = Set(byNumber.keys).union(createdNumbers.values).count
         var renames = 0
+        var namesUsedByRoutes = 0
 
         for number in byNumber.keys.sorted() where repeated[number] == nil {
             guard let group = byNumber[number] else { continue }
             let wanted = canonicalDescription(spec: spec, number: number, totalParts: totalParts)
-            if group.descriptionText != wanted {
-                plan.commands.append("object-group fqdn \(group.ident) description \(CLI.quote(wanted))")
-                renames += 1
+            guard group.descriptionText != wanted else { continue }
+            if group.routeLines.contains(where: {
+                $0.split(whereSeparator: \.isWhitespace).dropFirst(3).first != group.ident[...]
+            }) {
+                namesUsedByRoutes += 1
+                continue
             }
+            plan.commands.append("object-group fqdn \(group.ident) description \(CLI.quote(wanted))")
+            renames += 1
         }
         for index in plan.createdGroups.indices {
             let ident = plan.createdGroups[index].ident
@@ -478,7 +515,10 @@ enum Planner {
             plan.commands.append("object-group fqdn \(ident) description \(CLI.quote(wanted))")
         }
 
-        if renames > 0 { plan.notes.append("Приводятся имена частей: \(renames)") }
+        if renames > 0 { plan.notes.append("Обновляются названия частей: \(renames)") }
+        if namesUsedByRoutes > 0 {
+            plan.notes.append("Маршруты ссылаются по названию на \(Format.lists(namesUsedByRoutes)). Их названия сохранены.")
+        }
         if !plan.createdGroups.isEmpty {
             plan.notes.append("Создаётся новых частей: \(plan.createdGroups.count). "
                               + "Маршрут им НЕ назначается — это отдельная вкладка.")
@@ -635,7 +675,10 @@ enum Planner {
         func byDescription(_ groups: [String: FqdnGroup]) -> [String: [FqdnGroup]] {
             var result: [String: [FqdnGroup]] = [:]
             for group in groups.values where !group.descriptionText.isEmpty {
-                result[group.descriptionText, default: []].append(group)
+                let part = builtInSourcePart(for: group)
+                let name = part.map { canonicalDescription(spec: $0.spec, number: $0.number, totalParts: 1) }
+                    ?? group.descriptionText
+                result[name, default: []].append(group)
             }
             for key in result.keys { result[key]?.sort { $0.ident < $1.ident } }
             return result
@@ -653,6 +696,10 @@ enum Planner {
 
         for name in referenceByName.keys.sorted() {
             let source = referenceByName[name] ?? []
+            let part = source.first.flatMap { builtInSourcePart(for: $0) }
+            let description = part.map {
+                canonicalDescription(spec: $0.spec, number: $0.number, totalParts: $0.numbered ? 2 : 1)
+            } ?? name
             let sourceDomains = source.reduce(into: Set<String>()) { result, group in
                 result.formUnion(group.includes)
             }.sorted()
@@ -667,13 +714,13 @@ enum Planner {
                 if target == nil {
                     let ident = allocateGroupIDs(existing: &reservedIDs, count: 1)[0]
                     var created = FqdnGroup(ident: ident)
-                    created.descriptionText = name
+                    created.descriptionText = description
                     targets.append(created)
                     plan.createdGroups.append(created)
                     plannedCounts[ident] = 0
                     createdLists += 1
                     plan.commands.append("object-group fqdn \(ident)")
-                    plan.commands.append("object-group fqdn \(ident) description \(CLI.quote(name))")
+                    plan.commands.append("object-group fqdn \(ident) description \(CLI.quote(description))")
                     target = created
                 }
 

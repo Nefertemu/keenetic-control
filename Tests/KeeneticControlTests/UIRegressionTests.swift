@@ -66,6 +66,42 @@ private struct UIScenarioView: View {
 
 @MainActor
 final class UIRegressionTests: XCTestCase {
+    func testPaletteRequestSelectsExactlyOneListOnTheOpenRoutesScreen() async throws {
+        let session = SessionFixture().session()
+        var state = RouterState(configText: "", readAt: Date())
+        for ident in ["domain-list7", "domain-list70"] {
+            state.groups[ident] = FqdnGroup(ident: ident, descriptionText: "haritos90 openai")
+        }
+        session.connections.store(state: state, owner: session.router.id)
+        let hosting = NSHostingView(rootView: DnsRoutesView(alert: .constant(nil)).environmentObject(session))
+        let size = NSSize(width: 1050, height: 760)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.close() }
+        hosting.setFrameSize(size)
+
+        func labels() async throws -> String {
+            for _ in 0..<3 {
+                hosting.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let png = try NativeUIInteractions.renderedPNG(in: hosting)
+            return try NativeUIInteractions.labels(in: png, includeTechnicalPass: true).joined(separator: " ")
+        }
+
+        let initial = try await labels()
+        XCTAssertTrue(initial.contains("domain-list70"), initial)
+        Navigator.shared.listIdent = "domain-list7"
+        let focused = try await labels()
+        XCTAssertTrue(focused.contains("OpenAI"), focused)
+        XCTAssertTrue(focused.contains("domain-list7"), focused)
+        XCTAssertFalse(focused.contains("domain-list70"), focused)
+        XCTAssertNil(Navigator.shared.listIdent)
+    }
+
     private var outputDirectory: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

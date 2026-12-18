@@ -148,7 +148,7 @@ enum RouteExplanation {
             }
             let parsedPositions = Set(steps.map(\.position))
             groups.append(RouteExplanationGroup(
-                ident: group.ident, name: group.descriptionText.isEmpty ? group.ident : group.descriptionText,
+                ident: group.ident, name: Planner.displayName(for: group),
                 entries: entries, steps: steps,
                 unparsedRules: group.routeLines.enumerated().filter { !parsedPositions.contains($0.offset + 1) }.map(\.element)))
         }
