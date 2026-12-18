@@ -68,7 +68,8 @@ private struct UIScenarioView: View {
 final class UIRegressionTests: XCTestCase {
     func testPaletteRequestSelectsExactlyOneListOnTheOpenRoutesScreen() async throws {
         let session = SessionFixture().session()
-        var state = RouterState(configText: "", readAt: Date())
+        var state = RouterState(configText: "ip policy Policy0\n description Home\n!",
+                                readAt: Date(), firmwareRelease: "5.02.C.1.0-0")
         for ident in ["domain-list7", "domain-list70"] {
             state.groups[ident] = FqdnGroup(ident: ident, descriptionText: "haritos90 openai")
         }
@@ -94,6 +95,8 @@ final class UIRegressionTests: XCTestCase {
 
         let initial = try await labels()
         XCTAssertTrue(initial.contains("domain-list70"), initial)
+        XCTAssertTrue(initial.contains("Политика подключений"), initial)
+        XCTAssertTrue(initial.contains("По умолчанию"), initial)
         Navigator.shared.listIdent = "domain-list7"
         let focused = try await labels()
         XCTAssertTrue(focused.contains("OpenAI"), focused)

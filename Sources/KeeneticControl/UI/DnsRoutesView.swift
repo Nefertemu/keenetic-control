@@ -21,6 +21,7 @@ struct DnsRoutesView: View {
     @State private var filter: Filter = .all
     @State private var query = ""
     @State private var focusedListID: String?
+    @State private var policyID = ""
     @State private var interfaces = FailoverInterfaceDraft()
     @State private var useAuto = Store.shared.settings.defaultAuto
     @State private var useReject = Store.shared.settings.defaultReject
@@ -32,26 +33,29 @@ struct DnsRoutesView: View {
 
     private let scrollTopID = "dns-routes-top"
 
+    private var policies: [ConnectionPolicy] { session.state?.dnsConnectionPolicies ?? [] }
+    private var selectedPolicy: ConnectionPolicy? { policies.first { $0.id == policyID } }
+    private var hasInvalidPolicy: Bool { !policyID.isEmpty && selectedPolicy == nil }
+
     private var groups: [FqdnGroup] {
         guard let state = session.state else { return [] }
         return state.sortedGroups.filter { group in
-            let matchesFilter: Bool
-            switch filter {
-            case .all:      matchesFilter = true
-            case .unrouted:
-                // «Без маршрута» означает отсутствие именно на выбранном
-                // интерфейсе. Раньше список исчезал только когда у него не
-                // было маршрутов вообще, что мешало строить резервирование.
-                matchesFilter = interfaces.selected.isEmpty
-                    ? group.routeLines.isEmpty
-                    : !group.isRouted(to: interfaces.selected)
-            case .routed:
-                // Симметрично с «Нет на интерфейсе»: когда интерфейс выбран,
-                // показываем только списки, у которых маршрут есть именно на
-                // нём, а не любой маршрут на роутере.
-                matchesFilter = interfaces.selected.isEmpty
+            let hasRoute: Bool
+            if policyID.isEmpty {
+                hasRoute = interfaces.selected.isEmpty
                     ? !group.routeLines.isEmpty
                     : group.isRouted(to: interfaces.selected)
+            } else {
+                let routes = group.policyRoutes[policyID] ?? []
+                hasRoute = interfaces.selected.isEmpty
+                    ? !routes.isEmpty
+                    : routes.contains { $0.interface == interfaces.selected }
+            }
+            let matchesFilter: Bool
+            switch filter {
+            case .all: matchesFilter = true
+            case .unrouted: matchesFilter = !hasRoute
+            case .routed: matchesFilter = hasRoute
             }
             let matchesQuery = focusedListID.map { $0 == group.ident } ?? (
                 query.isEmpty
@@ -91,7 +95,14 @@ struct DnsRoutesView: View {
             pickDefaultInterface()
             openPendingList()
         }
-        .onChange(of: session.state?.readAt) { _, _ in pickDefaultInterface() }
+        .onChange(of: session.state?.readAt) { _, _ in
+            pickDefaultInterface()
+            if hasInvalidPolicy {
+                policyID = ""
+                selection.removeAll()
+                plan = nil
+            }
+        }
         .onReceive(Navigator.shared.$listIdent) { ident in
             guard ident != nil else { return }
             // @Published посылает значение до записи свойства.
@@ -101,6 +112,7 @@ struct DnsRoutesView: View {
             selection.removeAll()
             query = ""
             focusedListID = nil
+            policyID = ""
             interfaces = FailoverInterfaceDraft()
             savingProfile = false
             confirmDelete = false
@@ -146,7 +158,11 @@ struct DnsRoutesView: View {
         .confirmationDialog("Удалить выбранные списки с роутера?",
                             isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить \(Format.lists(selectedGroups.count))", role: .destructive) {
-                plan = Planner.planDeleteGroups(selectedGroups).forRouter(session.router)
+                do {
+                    plan = try Planner.planDeleteGroups(selectedGroups).forRouter(session.router)
+                } catch {
+                    alert = AlertPayload(title: "Не удалось составить план", message: session.describe(error))
+                }
             }
             Button("Отмена", role: .cancel) {}
         } message: {
@@ -160,6 +176,8 @@ struct DnsRoutesView: View {
         VStack(alignment: .leading, spacing: 14) {
             CardHeader(icon: "arrow.triangle.branch", title: "Маршруты списков FQDN",
                        subtitle: "dns-proxy направляет домены списка в нужный туннель")
+
+            if !policies.isEmpty { policyControl }
 
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .bottom, spacing: 12) {
@@ -195,6 +213,23 @@ struct DnsRoutesView: View {
             failoverEditor
         }
         .card()
+    }
+
+    private var policyControl: some View {
+        HStack(spacing: 10) {
+            Text("Политика подключений")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+            Picker("Политика подключений", selection: $policyID) {
+                Text("По умолчанию").tag("")
+                ForEach(policies) { policy in
+                    Text(policy.title == policy.id ? policy.title : "\(policy.title) · \(policy.id)").tag(policy.id)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 240)
+            .onChange(of: policyID) { _, _ in selection.removeAll() }
+        }
     }
 
     private var interfaceControl: some View {
@@ -252,14 +287,14 @@ struct DnsRoutesView: View {
     private var assignRoutesButton: some View {
         Button("Назначить по порядку") { buildRoutePlan() }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(selectedGroups.isEmpty || interfaces.order.isEmpty
+            .disabled(selectedGroups.isEmpty || interfaces.order.isEmpty || hasInvalidPolicy
                       || session.progress != nil)
     }
 
     private var unrouteButton: some View {
         Button("Снять") { buildUnroutePlan() }
             .buttonStyle(SubtleButtonStyle())
-            .disabled(selectedGroups.isEmpty || interfaces.selected.isEmpty
+            .disabled(selectedGroups.isEmpty || interfaces.selected.isEmpty || hasInvalidPolicy
                       || session.progress != nil)
     }
 
@@ -603,6 +638,8 @@ struct DnsRoutesView: View {
 
     private func row(_ group: FqdnGroup) -> some View {
         let isSelected = selection.contains(group.ident)
+        let scopedRoutes = group.policyRoutes[policyID] ?? []
+        let targets = policyID.isEmpty ? group.routedInterfaces : scopedRoutes.compactMap(\.interface)
 
         return HStack(spacing: 10) {
             Image(systemName: isSelected ? "checkmark.square.fill" : "square")
@@ -630,19 +667,21 @@ struct DnsRoutesView: View {
                 .frame(width: 70, alignment: .trailing)
 
             HStack(spacing: 5) {
-                if group.routedInterfaces.isEmpty {
+                if targets.isEmpty && scopedRoutes.isEmpty {
                     StatusPill(text: "нет маршрута", tint: Palette.warning)
+                } else if targets.isEmpty {
+                    StatusPill(text: "есть маршрут", tint: Palette.accent)
                 } else {
                     // Ярлык подписан именем интерфейса, а полное
                     // «Dataforest · Wireguard0» — в подсказке.
-                    ForEach(group.routedInterfaces.prefix(3), id: \.self) { target in
+                    ForEach(Array(targets.enumerated().prefix(3)), id: \.offset) { _, target in
                         StatusPill(text: session.state?.shortLabel(for: target) ?? target,
                                    tint: target == interfaces.selected ? Palette.success : Palette.accent)
                             .help(session.state?.label(for: target) ?? target)
                     }
-                    if group.routedInterfaces.count > 3 {
-                        StatusPill(text: "+\(group.routedInterfaces.count - 3)", tint: .secondary)
-                            .help(session.state?.targetTooltip(group.routedInterfaces) ?? "")
+                    if targets.count > 3 {
+                        StatusPill(text: "+\(targets.count - 3)", tint: .secondary)
+                            .help(session.state?.targetTooltip(targets) ?? "")
                     }
                 }
                 Spacer(minLength: 0)
@@ -681,8 +720,19 @@ struct DnsRoutesView: View {
         // единственном интерфейсе она молча переключалась на «добавить к
         // этому», и список с тремя маршрутами получал ответ «уже назначено»,
         // хотя два лишних оставались на месте.
-        let built = Planner.planRoutes(groups: selectedGroups, interfaces: ordered,
-                                       auto: useAuto, reject: useReject)
+        guard !hasInvalidPolicy else { return }
+        let built: Plan
+        do {
+            if let policy = selectedPolicy {
+                built = try Planner.planPolicyRoutes(groups: selectedGroups, policy: policy, interfaces: ordered,
+                                                     auto: useAuto, reject: useReject)
+            } else {
+                built = Planner.planRoutes(groups: selectedGroups, interfaces: ordered, auto: useAuto, reject: useReject)
+            }
+        } catch {
+            alert = AlertPayload(title: "Не удалось составить план", message: session.describe(error))
+            return
+        }
         if built.isEmpty {
             alert = AlertPayload(title: "Уже назначено",
                                  message: "Все выбранные списки уже направлены на выбранные интерфейсы.",
@@ -693,7 +743,18 @@ struct DnsRoutesView: View {
     }
 
     private func buildUnroutePlan() {
-        let built = Planner.planUnroute(groups: selectedGroups, interface: interfaces.selected)
+        guard !hasInvalidPolicy else { return }
+        let built: Plan
+        do {
+            if let policy = selectedPolicy {
+                built = try Planner.planPolicyUnroute(groups: selectedGroups, policy: policy, interface: interfaces.selected)
+            } else {
+                built = Planner.planUnroute(groups: selectedGroups, interface: interfaces.selected)
+            }
+        } catch {
+            alert = AlertPayload(title: "Не удалось составить план", message: session.describe(error))
+            return
+        }
         if built.isEmpty {
             alert = AlertPayload(title: "Снимать нечего",
                                  message: "Ни один из выбранных списков не направлен на \(interfaces.selected).",

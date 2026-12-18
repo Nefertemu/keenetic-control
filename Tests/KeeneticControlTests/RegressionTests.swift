@@ -912,7 +912,7 @@ final class RegressionTests: XCTestCase {
 
         let rows = diffPlan.changes(against: diffState)
         let first = rows.first { $0.ident == "domain-list0" }
-        check("имя списка берётся из описания", first?.title ?? "nil", "kinopub")
+        check("имя встроенного списка берётся из каталога", first?.title ?? "nil", "KinoPub")
         check("доменов было", String(first?.domainsBefore ?? -1), "2")
         check("доменов станет", String(first?.domainsAfter ?? -1), "2")
         check("маршруты были", first?.routesBefore ?? [], ["Wireguard0"])

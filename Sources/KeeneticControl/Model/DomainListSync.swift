@@ -46,6 +46,7 @@ enum DomainListSyncPlanner {
 
         var partNumbers = Set<Int>()
         var commonChain: [DnsRouteAssignment]?
+        var commonPolicies: [String: [[String]]]?
         for group in managed {
             guard let number = Planner.sourceGroupNumber(description: group.descriptionText, spec: spec),
                   number > 0, partNumbers.insert(number).inserted else {
@@ -61,6 +62,12 @@ enum DomainListSyncPlanner {
                                      hint: "Выбери одинаковую цепочку интерфейсов для всех частей во вкладке «Маршруты списков», затем повтори обновление.")
             }
             commonChain = chain
+            let policies = group.policyRoutes.mapValues { $0.map(\.arguments) }
+            if let commonPolicies, commonPolicies != policies {
+                throw TransportError("\(spec.title): части списка используют разные маршруты в политиках подключений.",
+                                     hint: "Назначь одинаковые маршруты всем частям списка в каждой нужной политике.")
+            }
+            commonPolicies = policies
         }
         let chain = commonChain ?? []
         let limit = FqdnLimits.effective(chunkSize: chunkSize)
@@ -133,6 +140,15 @@ enum DomainListSyncPlanner {
                 result.routeTargets.append(PlannedDnsRoute(group: ident,
                     interface: assignment.interface, auto: assignment.auto, reject: assignment.reject))
             }
+            for (policyID, arguments) in (commonPolicies ?? [:]).sorted(by: { $0.key < $1.key }) {
+                let routes = arguments.map { PolicyDNSRoute(group: ident, arguments: $0) }
+                guard ConnectionPolicy.safeIdentifier(policyID), routes.allSatisfy(\.canWrite) else {
+                    throw TransportError("\(spec.title): новая часть не может унаследовать маршрут политики \(policyID).")
+                }
+                result.commands += routes.map { $0.command(policyID: policyID) }
+                created.policyRoutes[policyID] = routes
+                result.expectedPolicyRoutes[ident, default: [:]][policyID] = routes
+            }
             result.createdGroups.append(created)
         }
         for ident in available {
@@ -143,6 +159,9 @@ enum DomainListSyncPlanner {
             }
             result.expectedGroupContents[ident] = contents
             result.exactRouteChains[ident] = chain
+            if let saved = groups[ident], !saved.policyRoutes.isEmpty {
+                result.expectedPolicyRoutes[ident] = saved.policyRoutes
+            }
         }
         reservedIDs = allocated
         if !result.createdGroups.isEmpty {

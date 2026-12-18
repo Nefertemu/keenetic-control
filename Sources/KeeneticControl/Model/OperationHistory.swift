@@ -138,6 +138,17 @@ struct OperationHistoryRecord: Codable, Identifiable, Equatable {
         state.groups = RouterConfigParser.parseFqdnGroups(configText)
         state.interfaces = RouterConfigParser.parseConfigInterfaces(configText)
         changes = plan.changes(against: state).map { row in
+            if let policies = plan.expectedPolicyRoutes[row.ident], policies.count == 1,
+               let policy = policies.first, plan.exactRouteChains[row.ident] == nil, !row.isDeleted {
+                return Change(ident: row.ident, title: row.title,
+                              added: Array(plan.adds[row.ident] ?? []).sorted(),
+                              removed: Array(plan.removes[row.ident] ?? []).sorted(),
+                              beforeCount: row.domainsBefore, afterCount: row.domainsAfter,
+                              routesBefore: (state.groups[row.ident]?.policyRoutes[policy.key] ?? [])
+                                  .map { $0.arguments.joined(separator: " ") },
+                              routesAfter: policy.value.map { $0.arguments.joined(separator: " ") },
+                              isCreated: row.isNew, isDeleted: row.isDeleted)
+            }
             let before = state.groups[row.ident]?.routeAssignments ?? []
             let after: [DnsRouteAssignment]
             if row.isDeleted {

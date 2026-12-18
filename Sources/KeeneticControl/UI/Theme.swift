@@ -353,6 +353,7 @@ struct EmptyHint: View {
 /// Однострочный прогресс с оценкой оставшегося времени.
 struct ProgressBanner: View {
     var info: ProgressInfo
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -362,6 +363,8 @@ struct ProgressBanner: View {
                 Text("\(info.done) / \(info.total)")
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
                 if let eta = info.eta {
                     Text("· осталось ~\(eta)")
                         .font(.system(size: 11))
@@ -374,6 +377,7 @@ struct ProgressBanner: View {
         }
         .padding(14)
         .inset(cornerRadius: 12)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: info.done)
     }
 }
 

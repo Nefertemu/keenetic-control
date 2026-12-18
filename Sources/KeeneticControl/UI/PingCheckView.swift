@@ -4,6 +4,7 @@ import SwiftUI
 /// В веб-панели Keenetic этого нет вовсе — только через командную строку.
 struct PingCheckView: View {
     @EnvironmentObject private var session: RouterSession
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var store = Store.shared
     @Binding var alert: AlertPayload?
 
@@ -56,7 +57,9 @@ struct PingCheckView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let progress = session.progress { ProgressBanner(info: progress) }
+                    if let progress = session.progress {
+                        ProgressBanner(info: progress).transition(.opacity)
+                    }
 
                     if session.state == nil {
                         EmptyHint(icon: "bolt.horizontal.circle", title: "Роутер не прочитан",
@@ -70,6 +73,7 @@ struct PingCheckView: View {
                 .padding(.top, 4)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: session.progress != nil)
                 .id("ping-check-top")
             }
             // При переходе из другой длинной вкладки macOS мог сохранить
@@ -316,17 +320,25 @@ struct PingCheckView: View {
 
     @ViewBuilder
     private var assignmentActions: some View {
+        let count = changes.count
         HStack(spacing: 8) {
-            if !changes.isEmpty {
-                Button("Отменить правки") { pending.removeAll() }
-                    .buttonStyle(SubtleButtonStyle())
-            }
-            Button(changes.isEmpty ? "Изменений нет" : "Применить (\(changes.count))") {
+            Button("Отменить правки") { pending.removeAll() }
+                .buttonStyle(SubtleButtonStyle())
+                .opacity(count == 0 ? 0 : 1)
+                .disabled(count == 0)
+                .accessibilityHidden(count == 0)
+            Button {
                 buildAssignPlan()
+            } label: {
+                Text(count == 0 ? "Изменений нет" : "Применить (\(count))")
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .frame(minWidth: 105)
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(changes.isEmpty || session.progress != nil)
+            .disabled(count == 0 || session.progress != nil)
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: count)
     }
 
     private func interfaceRow(_ item: KeeneticInterface) -> some View {

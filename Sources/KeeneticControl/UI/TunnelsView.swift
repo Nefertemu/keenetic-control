@@ -9,6 +9,7 @@ import SwiftUI
 /// наблюдение, и опасное обновление конфига — теперь это разные вкладки.
 struct TunnelsView: View {
     @EnvironmentObject private var session: RouterSession
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var alert: AlertPayload?
     @Binding var section: AppSection
     @Binding var tab: TunnelsTab
@@ -32,19 +33,31 @@ struct TunnelsView: View {
             Text(tab.explanation)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
+                .contentTransition(.opacity)
                 .padding(.horizontal, 20)
                 .padding(.top, 6)
 
-            switch tab {
-            case .status:
-                TunnelStatusView(alert: $alert, interfaceIdent: $interfaceIdent)
-            case .update:
-                TunnelUpdateView(alert: $alert, interfaceIdent: $interfaceIdent)
-            case .pingCheck:
-                PingCheckView(alert: $alert)
-            case .diagnostics:
-                DiagnosticsView(alert: $alert)
+            ZStack(alignment: .topLeading) {
+                tabContent
+                    .id(tab)
+                    .transition(.opacity)
             }
+            .clipped()
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: tab)
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch tab {
+        case .status:
+            TunnelStatusView(alert: $alert, interfaceIdent: $interfaceIdent)
+        case .update:
+            TunnelUpdateView(alert: $alert, interfaceIdent: $interfaceIdent)
+        case .pingCheck:
+            PingCheckView(alert: $alert)
+        case .diagnostics:
+            DiagnosticsView(alert: $alert)
         }
     }
 }

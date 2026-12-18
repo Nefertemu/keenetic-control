@@ -76,9 +76,9 @@ final class SourceOwnershipTests: XCTestCase {
 
     func testRussiaBlocklistsShowTheirSourceAndRecognizeOldDescriptions() throws {
         let cases = [
-            ("hoaxisr", ["hoaxisr ru block"], "Hoaxizer unavailable in Russia"),
+            ("hoaxisr", ["hoaxisr ru block", "Hoaxizer unavailable in Russia"], "Hoaxisr Russia"),
             ("itdog_inside", ["itdog ru inside"], "IT dog Russia Inside"),
-            ("haritos90_russia_all", ["haritos90 russia all", "Russia All"], "Haritos Russia All")
+            ("haritos90_russia_all", ["haritos90 russia all", "Russia All", "Haritos Russia All"], "Haritos Russia")
         ]
         for (key, oldNames, title) in cases {
             let spec = try XCTUnwrap(SourceCatalog.spec(for: key))

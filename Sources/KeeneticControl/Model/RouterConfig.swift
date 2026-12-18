@@ -170,6 +170,7 @@ struct FqdnGroup: Identifiable, Hashable {
     var descriptionText: String = ""
     var includes: Set<String> = []
     var routeLines: [String] = []
+    var policyRoutes: [String: [PolicyDNSRoute]] = [:]
 
     var id: String { ident }
     var count: Int { includes.count }
@@ -269,6 +270,16 @@ enum RouterConfigParser {
         }
 
         attachRoutes(&groups, text: text)
+        let byDescription = Dictionary(grouping: groups.values.filter { !$0.descriptionText.isEmpty },
+                                       by: \.descriptionText)
+        for policy in ConnectionPolicy.parse(text) {
+            for route in policy.routes {
+                let matches = byDescription[route.group] ?? []
+                let ident = groups[route.group]?.ident ?? (matches.count == 1 ? matches.first?.ident : nil)
+                guard let ident else { continue }
+                groups[ident]?.policyRoutes[policy.id, default: []].append(route)
+            }
+        }
         return groups
     }
 

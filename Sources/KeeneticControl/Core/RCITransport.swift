@@ -352,6 +352,11 @@ final class RCITransport: KeeneticTransport {
 
     // MARK: - Команды
 
+    func firmwareRelease() -> String? {
+        let response = try? rci(method: "GET", path: "rci/show/version", body: nil)
+        return (response as? [String: Any])?["release"] as? String
+    }
+
     func run(_ command: String, timeout: TimeInterval) throws -> String {
         if isConfigDump(command) { return try fetchText(command, timeout: timeout) }
         let result = try rci(method: "POST", path: "rci/parse", body: command)

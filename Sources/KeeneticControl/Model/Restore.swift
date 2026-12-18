@@ -271,6 +271,16 @@ enum Restore {
     /// другие части конфигурации могут ссылаться на него.
     static func validatedPlan(_ difference: Difference, chunkSize: Int, title: String,
                               verificationLimit: Int = FqdnLimits.maximumEntries) throws -> Plan {
+        if let group = difference.extraGroups.first(where: { !$0.policyRoutes.isEmpty }) {
+            throw TransportError("\(group.ident): список используется в политике подключений.",
+                                 hint: "Исключи этот список из восстановления или сначала сними его маршруты в разделе «Списки доменов».")
+        }
+        for ident in difference.changedDescriptions.keys.sorted() {
+            if difference.currentGroups[ident]?.policyRoutes.values.joined().contains(where: { $0.group != ident }) == true {
+                throw TransportError("\(ident): политика подключений ссылается на название списка.",
+                                     hint: "Для восстановления имени исключи привязку по названию или выбери другие списки.")
+            }
+        }
         let result = plan(difference, chunkSize: chunkSize, title: title, verificationLimit: verificationLimit)
         let limit = result.groupEntryLimit ?? FqdnLimits.maximumEntries
         if let large = result.expectedGroupContents.first(where: { $0.value.count > limit }) {

@@ -53,6 +53,8 @@ struct Plan: Identifiable {
     /// последовательность строк определяет приоритет интерфейсов. Здесь
     /// хранится ожидаемая полная цепочка каждого изменяемого списка.
     var exactRouteChains: [String: [DnsRouteAssignment]] = [:]
+    /// Цепочки FQDN по ID списка и ID пользовательской политики.
+    var expectedPolicyRoutes: [String: [String: [PolicyDNSRoute]]] = [:]
     /// Обновление источника проверяет весь итоговый набор, а не только
     /// отправленные include/no include: лишние записи тоже означают ошибку.
     var expectedGroupContents: [String: Set<String>] = [:]
@@ -140,6 +142,13 @@ enum PlanVerifier {
         }
         for group in plan.createdGroups where groups[group.ident] != nil && !plan.domainListBaselines.isEmpty {
             problems.append("\(group.ident): имя новой части уже занято. Повтори обновление.")
+        }
+        if !plan.expectedPolicyRoutes.isEmpty {
+            let available = Set(ConnectionPolicy.parse(configText ?? "").map(\.id))
+            let expected = Set(plan.expectedPolicyRoutes.values.flatMap(\.keys))
+            for id in expected.subtracting(available).sorted() {
+                problems.append("\(id): политика больше не найдена. Перечитай конфигурацию.")
+            }
         }
         return problems
     }
@@ -274,6 +283,13 @@ enum PlanVerifier {
         for target in plan.unrouteTargets {
             if let group = groups[target.group], group.isRouted(to: target.interface) {
                 problems.append("\(target.group): маршрут на \(target.interface) остался")
+            }
+        }
+        for (ident, policies) in plan.expectedPolicyRoutes {
+            for (policyID, expected) in policies {
+                if (groups[ident]?.policyRoutes[policyID] ?? []) != expected {
+                    problems.append("\(ident): маршруты в политике \(policyID) не совпали с планом")
+                }
             }
         }
         let effectiveLimit = min(FqdnLimits.clamp(limit), plan.groupEntryLimit ?? FqdnLimits.clamp(limit))
@@ -498,7 +514,8 @@ enum Planner {
             guard let group = byNumber[number] else { continue }
             let wanted = canonicalDescription(spec: spec, number: number, totalParts: totalParts)
             guard group.descriptionText != wanted else { continue }
-            if group.routeLines.contains(where: {
+            if group.policyRoutes.values.joined().contains(where: { $0.group != group.ident })
+                || group.routeLines.contains(where: {
                 $0.split(whereSeparator: \.isWhitespace).dropFirst(3).first != group.ident[...]
             }) {
                 namesUsedByRoutes += 1
@@ -528,6 +545,57 @@ enum Planner {
     }
 
     // MARK: - Маршруты списков
+
+    static func planPolicyRoutes(groups: [FqdnGroup], policy: ConnectionPolicy,
+                                 interfaces: [String], auto: Bool, reject: Bool) throws -> Plan {
+        let ordered = interfaces.reduce(into: [String]()) { result, interface in
+            if !result.contains(interface) { result.append(interface) }
+        }
+        guard !ordered.isEmpty, ordered.allSatisfy(ConnectionPolicy.safeIdentifier) else {
+            throw TransportError("Выбери интерфейсы для маршрута.")
+        }
+        let flags = (auto ? ["auto"] : []) + (reject ? ["reject"] : [])
+        return try planPolicyRouteChange(groups: groups, policy: policy) { group, _ in
+            ordered.map { PolicyDNSRoute(group: group.ident, arguments: [$0] + flags) }
+        }
+    }
+
+    static func planPolicyUnroute(groups: [FqdnGroup], policy: ConnectionPolicy, interface: String) throws -> Plan {
+        try planPolicyRouteChange(groups: groups, policy: policy) { _, before in
+            before.filter { $0.interface != interface }
+        }
+    }
+
+    private static func planPolicyRouteChange(groups: [FqdnGroup], policy: ConnectionPolicy,
+                                              change: (FqdnGroup, [PolicyDNSRoute]) -> [PolicyDNSRoute]) throws -> Plan {
+        guard ConnectionPolicy.safeIdentifier(policy.id) else {
+            throw TransportError("Некорректный идентификатор политики.")
+        }
+        var plan = Plan(title: "Маршруты · \(policy.title)")
+        var baseline: [String: FqdnGroup] = [:]
+        for group in groups {
+            let before = group.policyRoutes[policy.id] ?? []
+            let after = change(group, before)
+            guard before.map(\.arguments) != after.map(\.arguments) else { continue }
+            guard (before + after).allSatisfy(\.canWrite) else {
+                throw TransportError("\(group.ident): политика содержит маршрут с неподдерживаемой формой.")
+            }
+            let remaining = before.filter { after.contains($0) }
+            if remaining == after {
+                plan.commands += before.filter { !after.contains($0) }.map { "no " + $0.command(policyID: policy.id) }
+            } else {
+                plan.commands += before.map { "no " + $0.command(policyID: policy.id) }
+                plan.commands += after.map { $0.command(policyID: policy.id) }
+            }
+            baseline[group.ident] = group
+            plan.expectedPolicyRoutes[group.ident] = [policy.id: after]
+        }
+        if !plan.isEmpty {
+            plan.configurationBaselines = [ManagedConfigurationBaseline(groupIDs: Set(baseline.keys), groups: baseline)]
+            plan.verifyBeforeSave = true
+        }
+        return plan
+    }
 
     static func planRoutes(groups: [FqdnGroup], interface: String,
                            auto: Bool, reject: Bool) -> Plan {
@@ -642,9 +710,16 @@ enum Planner {
         return plan
     }
 
-    static func planDeleteGroups(_ groups: [FqdnGroup]) -> Plan {
+    static func planDeleteGroups(_ groups: [FqdnGroup]) throws -> Plan {
         var plan = Plan(title: "Удаление списков")
         for group in groups {
+            for (policyID, routes) in group.policyRoutes.sorted(by: { $0.key < $1.key }) {
+                guard ConnectionPolicy.safeIdentifier(policyID), routes.allSatisfy(\.canWrite) else {
+                    throw TransportError("\(group.ident): не удалось безопасно снять маршруты в политике \(policyID).")
+                }
+                plan.commands += routes.map { "no " + $0.command(policyID: policyID) }
+                plan.expectedPolicyRoutes[group.ident, default: [:]][policyID] = []
+            }
             for line in group.routeLines {
                 plan.commands.append("no " + line)
             }
@@ -652,6 +727,11 @@ enum Planner {
         }
         if !groups.isEmpty {
             plan.notes.append("Удаляются целиком: " + groups.map(\.ident).joined(separator: ", "))
+            plan.expectedAbsentGroups = Set(groups.map(\.ident))
+            plan.configurationBaselines = [ManagedConfigurationBaseline(
+                groupIDs: plan.expectedAbsentGroups,
+                groups: Dictionary(uniqueKeysWithValues: groups.map { ($0.ident, $0) }))]
+            plan.verifyBeforeSave = true
         }
         return plan
     }
@@ -781,6 +861,9 @@ enum Planner {
             merged.unrouteTargets.append(contentsOf: plan.unrouteTargets)
             for (group, chain) in plan.exactRouteChains {
                 merged.exactRouteChains[group] = chain
+            }
+            for (group, policies) in plan.expectedPolicyRoutes {
+                merged.expectedPolicyRoutes[group, default: [:]].merge(policies) { _, new in new }
             }
             for (group, contents) in plan.expectedGroupContents {
                 merged.expectedGroupContents[group] = contents
@@ -915,6 +998,7 @@ extension Plan {
             .union(routeTargets.map(\.group))
             .union(unrouteTargets.map(\.group))
             .union(exactRouteChains.keys)
+            .union(expectedPolicyRoutes.keys)
             .union(deleted)
         // Списки, о которых нечего сказать, в сводке не нужны.
         idents = idents.filter { !$0.isEmpty }
@@ -935,12 +1019,17 @@ extension Plan {
                 after = seeded.union(adds[ident] ?? []).subtracting(removes[ident] ?? [])
             }
 
-            let routesBefore = existing?.routeAssignments.map(\.interface) ?? []
+            let policyEdit = expectedPolicyRoutes[ident]?.count == 1 && exactRouteChains[ident] == nil
+                ? expectedPolicyRoutes[ident]?.first : nil
+            let routesBefore = policyEdit.map { (existing?.policyRoutes[$0.key] ?? []).compactMap(\.interface) }
+                ?? existing?.routeAssignments.map(\.interface) ?? []
             let routesAfter: [String]
             if isDeleted {
                 routesAfter = []
             } else if let chain = exactRouteChains[ident] {
                 routesAfter = chain.map(\.interface)
+            } else if let policyEdit {
+                routesAfter = policyEdit.value.compactMap(\.interface)
             } else {
                 var result = routesBefore
                 for target in unrouteTargets where target.group == ident {
@@ -953,9 +1042,7 @@ extension Plan {
                 routesAfter = result
             }
 
-            let name = existing?.descriptionText.isEmpty == false
-                ? existing!.descriptionText
-                : (created?.descriptionText.isEmpty == false ? created!.descriptionText : ident)
+            let name = (existing ?? created).map(Planner.displayName(for:)) ?? ident
 
             return PlanChangeRow(
                 ident: ident, title: name,

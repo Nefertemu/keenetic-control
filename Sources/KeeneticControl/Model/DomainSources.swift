@@ -88,9 +88,9 @@ enum SourceCatalog {
     static let all: [SourceSpec] = [
         SourceSpec(
             key: "hoaxisr",
-            title: "Hoaxizer unavailable in Russia",
+            title: "Hoaxisr Russia",
             subtitle: "hoaxisr/rulesets · unavailable-in-russia",
-            descriptionPrefix: "Hoaxizer unavailable in Russia",
+            descriptionPrefix: "Hoaxisr Russia",
             icon: "globe.badge.chevron.backward",
             urls: [
                 "https://raw.githubusercontent.com/hoaxisr/rulesets/master/raw/unavailable-in-russia.txt",
@@ -98,7 +98,7 @@ enum SourceCatalog {
             ],
             cacheName: "hoaxisr-unavailable-in-russia.txt",
             category: .blocklists,
-            legacyDescriptionPrefixes: ["Hoaxisr RU Block"]),
+            legacyDescriptionPrefixes: ["Hoaxisr RU Block", "Hoaxizer unavailable in Russia"]),
 
         SourceSpec(
             key: "itdog_inside",
@@ -116,14 +116,14 @@ enum SourceCatalog {
 
         SourceSpec(
             key: "haritos90_russia_all",
-            title: "Haritos Russia All",
+            title: "Haritos Russia",
             subtitle: "haritos90/allow-domains · russia-all",
-            descriptionPrefix: "Haritos Russia All",
+            descriptionPrefix: "Haritos Russia",
             icon: "globe",
             urls: ["\(haritos90)/Russia/russia-all.lst"],
             cacheName: "haritos90-russia-all.lst",
             category: .blocklists,
-            legacyDescriptionPrefixes: ["haritos90 russia all", "Russia All"]),
+            legacyDescriptionPrefixes: ["haritos90 russia all", "Russia All", "Haritos Russia All"]),
 
         SourceSpec(
             key: "kinopub",

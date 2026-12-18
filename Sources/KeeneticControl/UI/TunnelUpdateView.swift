@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 /// приложения, где действия необратимы для туннеля.
 struct TunnelUpdateView: View {
     @EnvironmentObject private var session: RouterSession
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var alert: AlertPayload?
     @Binding var interfaceIdent: String
 
@@ -24,7 +25,9 @@ struct TunnelUpdateView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if let progress = session.progress { ProgressBanner(info: progress) }
+                if let progress = session.progress {
+                    ProgressBanner(info: progress).transition(.opacity)
+                }
 
                 if session.state == nil {
                     TunnelsEmptyState.notConnected
@@ -47,10 +50,12 @@ struct TunnelUpdateView: View {
                                + "без этого обновление заблокировано.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
+                            .contentTransition(.opacity)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 4)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: hasBaseline)
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: 16) {
                             fileCard
@@ -66,6 +71,7 @@ struct TunnelUpdateView: View {
                 }
             }
             .padding(20)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: session.progress != nil)
         }
         .onAppear {
             pickDefault()

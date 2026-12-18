@@ -39,8 +39,14 @@ struct RouterState {
     var pingCheckProfiles: [PingCheckProfile] = []
     var pingCheckBindings: [String: PingCheckBinding] = [:]
     var readAt: Date = Date()
+    var firmwareRelease: String?
 
     var sortedGroups: [FqdnGroup] { RouterConfigParser.sortedGroups(groups) }
+    var dnsConnectionPolicies: [ConnectionPolicy] {
+        let policies = ConnectionPolicy.parse(configText)
+        return ConnectionPolicy.supportsDNSRoutes(release: firmwareRelease ?? "")
+            || policies.contains { !$0.routes.isEmpty } ? policies : []
+    }
 
     /// Примечание интерфейса из конфигурации роутера — то же, что видно
     /// в веб-панели рядом с именем.

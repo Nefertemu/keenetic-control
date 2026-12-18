@@ -92,7 +92,7 @@ open "dist/Keenetic Control.app"
 * имена интерфейсов везде показываются вместе с примечаниями из
   конфигурации роутера — «Wireguard0 · Dataforest»;
 * четырнадцать готовых источников по разделам: общие списки блокировок
-  (Hoaxizer unavailable in Russia, IT dog Russia Inside, Haritos Russia All),
+  (Hoaxisr Russia, IT dog Russia Inside, Haritos Russia),
   соцсети и мессенджеры (Telegram, Meta, Twitter/X, Discord), видео и стриминг
   (KinoPub, YouTube, Twitch), ИИ-сервисы (Claude, OpenAI), игры (Nintendo)
   и умный дом ([Nabu Casa](DomainLists/nabu-casa.lst) для Home Assistant Cloud);
@@ -127,6 +127,8 @@ open "dist/Keenetic Control.app"
 
 ### Маршруты списков
 * назначение `dns-proxy route object-group` на любой интерфейс;
+* на KeeneticOS 5.2 можно выбрать политику подключений над таблицей.
+  Цепочка и флаги применяются только в выбранной политике;
 * назначение выбранных списков сразу на несколько интерфейсов в явном порядке
   (например, `Hetzner FIN → Hetzner DE → Infomaniak` для резервирования);
 * флаги `auto` и `reject`;

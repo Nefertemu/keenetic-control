@@ -896,6 +896,7 @@ final class RouterConnectionManager: ObservableObject {
         }
         defer { if !quiet, isCurrent(operation) { clearActivity(owner: owner) } }
         let readProfile = slots[owner]?.profile ?? router
+        let previousRelease = quiet ? readState(for: owner)?.firmwareRelease : nil
 
         let fresh: RouterState = try await guarded(operation: operation, budget: 200) { transport in
             let configText = try ConfigurationText.validated(
@@ -936,6 +937,17 @@ final class RouterConnectionManager: ObservableObject {
 
             let pingCheck = PingCheckParser.parse(config: configText)
             let wireGuardClients = WireGuardState.interfaceNames(config: configText)
+            var firmwareRelease = previousRelease
+            if firmwareRelease == nil, !ConnectionPolicy.parse(configText).isEmpty {
+                if let rci = transport as? RCITransport {
+                    firmwareRelease = rci.firmwareRelease()
+                } else if let output = try? transport.run("show version", timeout: 12) {
+                    firmwareRelease = output.split(whereSeparator: \.isNewline).lazy
+                        .map { $0.trimmingCharacters(in: .whitespaces) }
+                        .first { $0.hasPrefix("release:") }
+                        .map { $0.dropFirst("release:".count).trimmingCharacters(in: .whitespaces) }
+                }
+            }
             return RouterState(
                 configText: configText,
                 groups: RouterConfigParser.parseFqdnGroups(configText),
@@ -946,7 +958,7 @@ final class RouterConnectionManager: ObservableObject {
                 wireguardInterfaces: wireGuardClients,
                 pingCheckProfiles: pingCheck.profiles,
                 pingCheckBindings: pingCheck.bindings,
-                readAt: Date())
+                readAt: Date(), firmwareRelease: firmwareRelease)
         }
 
         try requireCurrent(operation)
@@ -1196,7 +1208,7 @@ final class RouterConnectionManager: ObservableObject {
             staticRoutes: StaticRouteParser.parse(config: text),
             wireguardInterfaces: WireGuardState.interfaceNames(config: text),
             pingCheckProfiles: pingCheck.profiles, pingCheckBindings: pingCheck.bindings,
-            readAt: Date()), owner: owner)
+            readAt: Date(), firmwareRelease: previous?.firmwareRelease), owner: owner)
     }
 
     // MARK: - Инструменты
